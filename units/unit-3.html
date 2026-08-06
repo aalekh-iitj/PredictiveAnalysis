@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Unit 3 — Experiment Tracking &amp; Pipeline Structuring — PredictiveAnalysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+
+<div class="subpage-header">
+  <a href="../index.html" class="breadcrumb">&larr; PredictiveAnalysis</a>
+  <h1>Unit 3 &middot; Experiment Tracking &amp; Pipeline Structuring</h1>
+  <p class="sub">10 hours &middot; Course Outcome CO3 &middot; Tools: Jupyter Notebook, Pandas, Matplotlib, Seaborn, Scikit-Learn</p>
+</div>
+
+<article class="guide">
+
+  <h2>What this unit is really about</h2>
+  <p>
+    This is the unit where you finally look at your actual data. Everything so far —
+    environment, logging, exceptions — was scaffolding. Now you'll explore your dataset, understand
+    what you're actually working with, and train a rough first model just to get a number on the
+    board. That number matters less for its accuracy and more as a <b>benchmark</b>: everything
+    you build in later units needs to beat it, or you'll know your "improvements" aren't actually
+    improving anything.
+  </p>
+
+  <div class="reference-note">
+    <b>Continuing our reference example:</b> we're exploring <b>Customer Churn Prediction</b> now
+    — understanding the Telco churn dataset, then training a quick baseline model before any
+    proper pipeline exists.
+  </div>
+
+  <h2>Why notebooks first, before any "real" pipeline code (first principles)</h2>
+  <p>
+    It would be possible to jump straight to writing a clean, modular <code>.py</code> pipeline —
+    but that's building a factory before you know what you're manufacturing. A notebook lets you
+    look at data, plot it, try something, and immediately see the result — a feedback loop that a
+    rigid script doesn't give you. The rough code you write here isn't wasted: it's how you
+    discover what your eventual pipeline actually needs to do. By the end of this unit, you'll
+    understand exactly <i>why</i> Unit 4 turns this into reusable pipeline code instead of leaving
+    it as notebook cells.
+  </p>
+
+  <h2>Step 1 — Set up your notebook</h2>
+  <p>Create <code>notebooks/01_eda.ipynb</code> and start with your imports:</p>
+  <pre><code>import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+df = pd.read_csv("../data/raw/telco_churn.csv")
+df.head()</code></pre>
+
+  <h2>Step 2 — Understand what you're looking at</h2>
+  <p>Before any visualization, get the basic shape of the data:</p>
+  <pre><code>df.info()
+df.describe()
+df.shape</code></pre>
+  <p>And check your target variable's balance — this decides which metrics will matter later:</p>
+  <pre><code>df['Churn'].value_counts(normalize=True)</code></pre>
+  <div class="callout">
+    <b>Watch for this:</b> churn datasets are almost always imbalanced (far more "stayed" than
+    "left"). If yours is, say, 73%/27%, note it now — it's the reason accuracy alone will mislead
+    you in Unit 5, and why metrics like recall or AUC matter more here.
+  </div>
+
+  <h2>Step 3 — Find the mess</h2>
+  <p>Check for missing values:</p>
+  <pre><code>df.isnull().sum().sort_values(ascending=False)</code></pre>
+  <p>
+    In the Telco dataset specifically, <code>TotalCharges</code> is stored as text and contains
+    blank strings for brand-new customers (zero tenure) — it won't show up as "missing" until you
+    try to convert it:
+  </p>
+  <pre><code>df['TotalCharges'] = pd.to_numeric(df['TotalCharges'], errors='coerce')
+df['TotalCharges'].isnull().sum()</code></pre>
+  <p>
+    This is exactly the kind of thing EDA is for — a silent data quality issue that would have
+    broken a model training step with a confusing error, if you hadn't caught it here first.
+  </p>
+
+  <h2>Step 4 — Visualize the patterns</h2>
+  <p>Churn distribution:</p>
+  <pre><code>sns.countplot(x='Churn', data=df)
+plt.title('Churn Distribution')
+plt.show()</code></pre>
+  <p>How churn relates to contract type — usually one of the strongest signals in this dataset:</p>
+  <pre><code>sns.countplot(x='Contract', hue='Churn', data=df)
+plt.title('Churn by Contract Type')
+plt.xticks(rotation=15)
+plt.show()</code></pre>
+  <p>Correlation among the numeric features:</p>
+  <pre><code>numeric_cols = ['tenure', 'MonthlyCharges', 'TotalCharges']
+sns.heatmap(df[numeric_cols].corr(), annot=True, cmap='coolwarm')
+plt.show()</code></pre>
+  <p>
+    Write down two or three things you actually notice — e.g. "month-to-month contracts churn far
+    more than one/two-year contracts." These observations are what Unit 4's feature engineering
+    will lean on.
+  </p>
+
+  <h2>Step 5 — Train a rough baseline model</h2>
+  <p>
+    Deliberately quick and dirty — this is not the real pipeline, just a benchmark number:
+  </p>
+  <pre><code>from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, roc_auc_score
+
+df_baseline = df.copy()
+
+# quick-and-dirty encoding, just for this rough benchmark
+le = LabelEncoder()
+for col in df_baseline.select_dtypes(include='object').columns:
+    df_baseline[col] = le.fit_transform(df_baseline[col].astype(str))
+
+X = df_baseline.drop(columns=['Churn', 'customerID'])
+y = df_baseline['Churn']
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+model = LogisticRegression(max_iter=1000)
+model.fit(X_train, y_train)
+
+preds = model.predict(X_test)
+proba = model.predict_proba(X_test)[:, 1]
+
+print("Baseline accuracy:", accuracy_score(y_test, preds))
+print("Baseline AUC:", roc_auc_score(y_test, proba))</code></pre>
+  <div class="callout">
+    <b>Why "quick and dirty" is fine here, on purpose:</b> that <code>LabelEncoder</code> loop
+    treats every categorical column the same crude way, with no real justification for each
+    choice. That's exactly the problem Unit 4's <code>ColumnTransformer</code> pipeline exists to
+    fix properly — seeing the crude version first is what makes the proper version make sense.
+  </div>
+
+  <h2>Step 6 — Write your Data Story</h2>
+  <p>
+    This is what you'll present as your Checkpoint 3 deliverable — a short, honest account, not a
+    polished report:
+  </p>
+  <ul>
+    <li>What is your dataset, and what are you predicting?</li>
+    <li>What's messy about it, and how did you handle that mess?</li>
+    <li>What 2-3 patterns did you find in EDA that seem worth acting on?</li>
+    <li>What's your baseline number, and what does it tell you about the difficulty of the problem?</li>
+  </ul>
+
+  <div class="checkpoint-box">
+    <h3>Checkpoint 3 — due by the end of this unit</h3>
+    <ul>
+      <li><code>notebooks/01_eda.ipynb</code> committed, showing your exploration and plots</li>
+      <li>Missing values and data quality issues identified and documented</li>
+      <li>A baseline model trained, with its accuracy and AUC recorded</li>
+      <li>A short Data Story — ready to present in ~5 minutes in class</li>
+    </ul>
+  </div>
+
+  <h2>What you should be able to explain by now</h2>
+  <ul>
+    <li>Why your target variable's class balance changes which metrics you should trust</li>
+    <li>At least one real data quality issue you found and how you handled it</li>
+    <li>Why a baseline model matters even though you know it's not your final model</li>
+  </ul>
+
+  <div class="guide-nav">
+    <a href="unit-2.html">&larr; Unit 2: Logging, Exceptions &amp; Git</a>
+    <a href="unit-4.html">Unit 4: Data Ingestion &amp; Transformation Pipeline &rarr;</a>
+    <!--<span class="disabled">Unit 4: Data Ingestion &amp; Transformation Pipeline &rarr; (coming next)</span>-->
+  </div>
+
+</article>
+
+</body>
+</html>

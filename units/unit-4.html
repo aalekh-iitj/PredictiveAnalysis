@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Unit 4 — Data Ingestion &amp; Transformation Pipeline — PredictiveAnalysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+
+<div class="subpage-header">
+  <a href="../index.html" class="breadcrumb">&larr; PredictiveAnalysis</a>
+  <h1>Unit 4 &middot; Data Ingestion &amp; Data Transformation Using Pipeline</h1>
+  <p class="sub">10 hours &middot; Course Outcome CO4 &middot; Tools: Pandas, Scikit-Learn Pipelines, ColumnTransformer</p>
+</div>
+
+<article class="guide">
+
+  <h2>What this unit is really about</h2>
+  <p>
+    Remember the callout at the end of Unit 3 — that crude <code>LabelEncoder</code> loop was
+    flagged as "not the real way to do this"? This is the unit where you build the real way. You'll
+    turn your one-off notebook preprocessing into two reusable, testable components:
+    <b>ingestion</b> (get the data, split it, save it) and <b>transformation</b> (clean and encode
+    it properly, using a pipeline you can reuse on any new data that comes in later).
+  </p>
+
+  <div class="reference-note">
+    <b>Continuing our reference example:</b> we're formalizing <b>Customer Churn Prediction</b>'s
+    preprocessing into a real pipeline — replacing Unit 3's rough encoding with a proper
+    <code>ColumnTransformer</code> that treats numeric and categorical features correctly.
+  </div>
+
+  <h2>Why a pipeline object, not just more notebook cells (first principles)</h2>
+  <p>
+    Here's the problem with notebook preprocessing: the exact transformation you applied to your
+    training data lives only in your head and your cell history. The moment you need to apply the
+    <i>identical</i> transformation to new, unseen data (which you will, the instant you deploy in
+    Unit 6), you're stuck manually re-typing steps and hoping you didn't miss one. A
+    <code>Pipeline</code> object solves this by being a single, reusable, saveable artifact — fit
+    it once, and it can transform any future data the exact same way, every time.
+  </p>
+
+  <h2>Step 1 — Build the data ingestion component</h2>
+  <p>Create <code>src/components/data_ingestion.py</code>:</p>
+  <pre><code>import os
+import sys
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from src.logger import logging
+from src.exception import CustomException
+
+class DataIngestion:
+    def __init__(self):
+        self.raw_data_path = os.path.join("artifacts", "raw.csv")
+        self.train_data_path = os.path.join("artifacts", "train.csv")
+        self.test_data_path = os.path.join("artifacts", "test.csv")
+
+    def initiate_data_ingestion(self):
+        try:
+            logging.info("Starting data ingestion")
+            df = pd.read_csv("data/raw/telco_churn.csv")
+
+            # fix the TotalCharges quirk from Unit 3, right here at the source
+            df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
+
+            os.makedirs(os.path.dirname(self.raw_data_path), exist_ok=True)
+            df.to_csv(self.raw_data_path, index=False, header=True)
+
+            logging.info("Splitting data into train and test sets")
+            train_set, test_set = train_test_split(
+                df, test_size=0.2, random_state=42, stratify=df["Churn"]
+            )
+
+            train_set.to_csv(self.train_data_path, index=False, header=True)
+            test_set.to_csv(self.test_data_path, index=False, header=True)
+
+            logging.info("Data ingestion completed")
+            return self.train_data_path, self.test_data_path
+
+        except Exception as e:
+            raise CustomException(e, sys)</code></pre>
+  <div class="callout">
+    <b>Notice where the fix landed:</b> the <code>TotalCharges</code> conversion you did manually
+    in a notebook cell in Unit 3 now lives in exactly one place, at the source. Every downstream
+    step — transformation, training, prediction — inherits the fix automatically instead of
+    needing to remember to redo it.
+  </div>
+
+  <h2>Step 2 — Separate numeric and categorical columns properly</h2>
+  <p>
+    Numeric and categorical features need fundamentally different treatment — scaling makes sense
+    for numbers, not categories; encoding makes sense for categories, not numbers. Identify them
+    programmatically rather than hardcoding a list you'll forget to update:
+  </p>
+  <pre><code>drop_cols = ["Churn", "customerID"]
+
+numeric_cols = train_df.drop(columns=drop_cols).select_dtypes(
+    include=["int64", "float64"]
+).columns.tolist()
+
+categorical_cols = train_df.drop(columns=drop_cols).select_dtypes(
+    include=["object"]
+).columns.tolist()</code></pre>
+
+  <h2>Step 3 — Build the transformation pipeline</h2>
+  <p>Create <code>src/components/data_transformation.py</code>:</p>
+  <pre><code>import os
+import sys
+import pickle
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+from src.logger import logging
+from src.exception import CustomException
+
+class DataTransformation:
+    def __init__(self):
+        self.preprocessor_path = os.path.join("artifacts", "preprocessor.pkl")
+
+    def get_data_transformer(self, numeric_cols, categorical_cols):
+        try:
+            numeric_pipeline = Pipeline(steps=[
+                ("imputer", SimpleImputer(strategy="median")),
+                ("scaler", StandardScaler()),
+            ])
+
+            categorical_pipeline = Pipeline(steps=[
+                ("imputer", SimpleImputer(strategy="most_frequent")),
+                ("onehot", OneHotEncoder(handle_unknown="ignore")),
+            ])
+
+            preprocessor = ColumnTransformer([
+                ("num", numeric_pipeline, numeric_cols),
+                ("cat", categorical_pipeline, categorical_cols),
+            ])
+
+            return preprocessor
+
+        except Exception as e:
+            raise CustomException(e, sys)
+
+    def initiate_data_transformation(self, train_path, test_path):
+        try:
+            train_df = pd.read_csv(train_path)
+            test_df = pd.read_csv(test_path)
+
+            target_col = "Churn"
+            drop_cols = [target_col, "customerID"]
+
+            numeric_cols = train_df.drop(columns=drop_cols).select_dtypes(
+                include=["int64", "float64"]
+            ).columns.tolist()
+            categorical_cols = train_df.drop(columns=drop_cols).select_dtypes(
+                include=["object"]
+            ).columns.tolist()
+
+            logging.info(f"Numeric columns: {numeric_cols}")
+            logging.info(f"Categorical columns: {categorical_cols}")
+
+            preprocessor = self.get_data_transformer(numeric_cols, categorical_cols)
+
+            X_train = train_df.drop(columns=drop_cols)
+            y_train = train_df[target_col]
+            X_test = test_df.drop(columns=drop_cols)
+            y_test = test_df[target_col]
+
+            X_train_arr = preprocessor.fit_transform(X_train)
+            X_test_arr = preprocessor.transform(X_test)
+
+            os.makedirs("artifacts", exist_ok=True)
+            with open(self.preprocessor_path, "wb") as f:
+                pickle.dump(preprocessor, f)
+
+            logging.info("Saved preprocessing object to artifacts/preprocessor.pkl")
+
+            return X_train_arr, y_train, X_test_arr, y_test
+
+        except Exception as e:
+            raise CustomException(e, sys)</code></pre>
+
+  <div class="callout">
+    <b>fit_transform vs. transform — this distinction matters a lot:</b> notice training data uses
+    <code>fit_transform</code> (learn the scaling/encoding rules AND apply them), while test data
+    uses only <code>transform</code> (apply the already-learned rules). Fitting on test data would
+    leak information from data your model is supposed to have never seen — a subtle but common
+    mistake.
+  </div>
+
+  <h2>Step 4 — Verify it actually works</h2>
+  <p>Run both components together and sanity-check the output shape:</p>
+  <pre><code>from src.components.data_ingestion import DataIngestion
+from src.components.data_transformation import DataTransformation
+
+train_path, test_path = DataIngestion().initiate_data_ingestion()
+X_train, y_train, X_test, y_test = DataTransformation().initiate_data_transformation(
+    train_path, test_path
+)
+
+print("Transformed training shape:", X_train.shape)
+print("Transformed test shape:", X_test.shape)</code></pre>
+  <p>
+    If both ran without errors and the shapes look reasonable (more columns than you started with,
+    thanks to one-hot encoding), your pipeline is working.
+  </p>
+
+  <h2>Step 5 — Confirm the saved object actually reloads</h2>
+  <p>
+    A pipeline that only works in the same script that created it isn't useful yet — prove it
+    survives being saved and reloaded, exactly as it will when Unit 6 loads it for prediction:
+  </p>
+  <pre><code>import pickle
+
+with open("artifacts/preprocessor.pkl", "rb") as f:
+    reloaded = pickle.load(f)
+
+sample = X_test  # already transformed above, just checking the object loads and is usable
+print(type(reloaded))</code></pre>
+
+  <div class="checkpoint-box">
+    <h3>Checkpoint 4 — due by the end of this unit</h3>
+    <ul>
+      <li><code>data_ingestion.py</code> and <code>data_transformation.py</code> both committed and working</li>
+      <li><code>artifacts/train.csv</code>, <code>test.csv</code>, and <code>preprocessor.pkl</code> all generated successfully</li>
+      <li>Confirmed you used <code>fit_transform</code> on train and <code>transform</code> only on test</li>
+      <li>Reviewed by your buddy-pair partner — can they run your pipeline on their machine without help?</li>
+    </ul>
+  </div>
+
+  <h2>What you should be able to explain by now</h2>
+  <ul>
+    <li>Why numeric and categorical columns need different preprocessing pipelines</li>
+    <li>The difference between <code>fit_transform</code> and <code>transform</code>, and why using the wrong one on test data is a real bug (data leakage)</li>
+    <li>Why saving the preprocessor as a <code>.pkl</code> file matters for deployment later</li>
+  </ul>
+
+  <div class="guide-nav">
+    <a href="unit-3.html">&larr; Unit 3: Experiment Tracking &amp; Pipeline Structuring</a>
+    <span class="disabled">Unit 5: Model Training &amp; Hyperparameter Tuning &rarr; (coming next)</span>
+  </div>
+
+</article>
+
+</body>
+</html>
