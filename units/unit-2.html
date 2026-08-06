@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Unit 2 — Logging, Exception Handling &amp; Git Essentials — PredictiveAnalysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+
+<div class="subpage-header">
+  <a href="../index.html" class="breadcrumb">&larr; PredictiveAnalysis</a>
+  <h1>Unit 2 &middot; Logging, Exception Handling &amp; Git Essentials</h1>
+  <p class="sub">10 hours &middot; Course Outcome CO2 &middot; Tools: Python logging, custom exceptions, Git</p>
+</div>
+
+<article class="guide">
+
+  <h2>What this unit is really about</h2>
+  <p>
+    Right now, if your code breaks, you find out by staring at a red traceback in your terminal —
+    and the moment you close that terminal, the evidence is gone. Production code doesn't get
+    that luxury. This unit is about building two habits that separate a script from a system:
+    <b>logging</b> (a permanent, readable record of what your program did) and <b>proper
+    exception handling</b> (failing in a way that tells you exactly what went wrong, not just
+    that something did). You'll also get fluent in the Git workflow real teams use — branching
+    and merging, not just <code>commit</code> and <code>push</code> to a single branch.
+  </p>
+
+  <div class="reference-note">
+    <b>Continuing our reference example:</b> we're still building <b>Customer Churn
+    Prediction</b>. By the end of this unit, every step in your pipeline — starting with data
+    ingestion — will log what it's doing and fail safely if something's wrong with the data.
+  </div>
+
+  <h2>Why this comes before any modeling code (first principles)</h2>
+  <p>
+    Think about what happens without this: your data ingestion step silently loads a corrupted
+    CSV, your model trains on garbage, and you don't find out until your accuracy looks
+    suspiciously bad three units from now — with no way to trace back to where it went wrong.
+    Logging and exception handling exist to move failure <i>earlier</i> and make it
+    <i>legible</i>. This is cheap to add now and expensive to retrofit later, which is exactly why
+    it comes before you write a single line of real pipeline logic.
+  </p>
+
+  <h2>Step 1 — Understand logging levels</h2>
+  <p>
+    Python's <code>logging</code> module gives you five severity levels, from least to most
+    serious:
+  </p>
+  <ul>
+    <li><code>DEBUG</code> — fine-grained detail, useful only while actively debugging</li>
+    <li><code>INFO</code> — confirmation that things are working as expected (your main workhorse level)</li>
+    <li><code>WARNING</code> — something unexpected happened, but the program can continue</li>
+    <li><code>ERROR</code> — something failed and a specific operation couldn't complete</li>
+    <li><code>CRITICAL</code> — the whole program may be unable to continue</li>
+  </ul>
+  <p>
+    The discipline that matters: choosing the right level consistently, so that filtering logs by
+    severity later is actually meaningful.
+  </p>
+
+  <h2>Step 2 — Build your logger</h2>
+  <p>Create <code>src/logger.py</code>:</p>
+  <pre><code>import logging
+import os
+from datetime import datetime
+
+LOG_FILE = f"{datetime.now().strftime('%m_%d_%Y_%H_%M_%S')}.log"
+logs_dir = os.path.join(os.getcwd(), "logs")
+os.makedirs(logs_dir, exist_ok=True)
+LOG_FILE_PATH = os.path.join(logs_dir, LOG_FILE)
+
+logging.basicConfig(
+    filename=LOG_FILE_PATH,
+    format="[%(asctime)s] line %(lineno)d %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO,
+)</code></pre>
+  <p>
+    Every time your program runs, it now creates a fresh, timestamped log file under
+    <code>logs/</code> — a full, permanent record of what happened, independent of whether your
+    terminal is still open.
+  </p>
+
+  <div class="callout">
+    <b>Why a new file per run, not one giant log?</b> Because "what happened in yesterday's run
+    that broke everything" is a much easier question to answer with 30 small files than one
+    endless one you have to search through.
+  </div>
+
+  <h2>Step 3 — Build custom exceptions</h2>
+  <p>
+    A bare <code>except Exception as e:</code> tells you almost nothing about <i>where</i>
+    something failed. Create <code>src/exception.py</code>:
+  </p>
+  <pre><code>import sys
+
+def error_message_detail(error, error_detail: sys):
+    _, _, exc_tb = error_detail.exc_info()
+    file_name = exc_tb.tb_frame.f_code.co_filename
+    line_number = exc_tb.tb_lineno
+    return (
+        f"Error in script [{file_name}] "
+        f"line [{line_number}] "
+        f"message [{str(error)}]"
+    )
+
+class CustomException(Exception):
+    def __init__(self, error_message, error_detail: sys):
+        super().__init__(error_message)
+        self.error_message = error_message_detail(error_message, error_detail)
+
+    def __str__(self):
+        return self.error_message</code></pre>
+  <p>
+    This turns a vague crash into a precise one: which file, which line, what actually went wrong
+    — the exact information you'd want if you were debugging someone else's code at 2am.
+  </p>
+
+  <h2>Step 4 — Wire both into a real step</h2>
+  <p>
+    Put logging and exception handling to work in <code>src/components/data_ingestion.py</code>,
+    loading the churn dataset:
+  </p>
+  <pre><code>import sys
+import pandas as pd
+from src.logger import logging
+from src.exception import CustomException
+
+def load_raw_data(path: str) -> pd.DataFrame:
+    try:
+        logging.info("Starting data ingestion for Customer Churn dataset")
+        df = pd.read_csv(path)
+        logging.info(f"Loaded {df.shape[0]} rows and {df.shape[1]} columns")
+        return df
+    except Exception as e:
+        raise CustomException(e, sys)</code></pre>
+  <p>
+    Now if <code>telco_churn.csv</code> is missing or malformed, you get a precise, logged error
+    instead of a silent failure or a bare traceback — and you have a permanent record that
+    ingestion succeeded (or didn't) on every run.
+  </p>
+
+  <h2>Step 5 — Git essentials: branching and merging</h2>
+  <p>
+    So far you've likely been committing straight to <code>main</code>. Real teams almost never
+    do that — they isolate work-in-progress on a branch, and only bring it into
+    <code>main</code> once it's working. Practice that now on this exact change:
+  </p>
+  <pre><code># create and switch to a new branch
+git checkout -b feature/logging-exception
+
+# stage and commit your new files
+git add src/logger.py src/exception.py src/components/data_ingestion.py
+git commit -m "Add logger, custom exception handler, and wire into data ingestion"
+
+# push the branch to GitHub
+git push origin feature/logging-exception</code></pre>
+  <p>
+    On GitHub, open a Pull Request from <code>feature/logging-exception</code> into
+    <code>main</code>, review your own diff (a good habit even solo), then merge it. Back in your
+    terminal:
+  </p>
+  <pre><code>git checkout main
+git pull origin main</code></pre>
+  <p>
+    That pull is important — it syncs your local <code>main</code> with the merged version on
+    GitHub, so your next branch starts from the right place.
+  </p>
+
+  <h3>.gitignore — one addition</h3>
+  <p>Make sure <code>logs/</code> is excluded, since log files are generated, not source code:</p>
+  <pre><code>venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+artifacts/*.pkl
+logs/
+.env</code></pre>
+
+  <div class="checkpoint-box">
+    <h3>Checkpoint 2 — due by the end of this unit</h3>
+    <ul>
+      <li><code>src/logger.py</code> and <code>src/exception.py</code> exist and work</li>
+      <li>At least one component (e.g. <code>data_ingestion.py</code>) actually uses both — not just defines them</li>
+      <li>At least one feature branch created, pushed, and merged into <code>main</code> via a Pull Request</li>
+      <li>A fresh log file appears under <code>logs/</code> after running your ingestion step</li>
+    </ul>
+  </div>
+
+  <h2>What you should be able to explain by now</h2>
+  <ul>
+    <li>Why <code>logging.info()</code> is different from a <code>print()</code> statement, and why production code uses the former</li>
+    <li>What a custom exception buys you over a bare <code>except Exception</code></li>
+    <li>Why teams use feature branches instead of committing straight to <code>main</code></li>
+  </ul>
+
+  <div class="guide-nav">
+    <a href="unit-1.html">&larr; Unit 1: Environment Setup</a>
+    <span class="disabled">Unit 3: Experiment Tracking &amp; Pipeline Structuring &rarr; (coming next)</span>
+  </div>
+
+</article>
+
+</body>
+</html>

@@ -34,6 +34,169 @@ body {
 
 a { color: var(--accent-cyan); }
 
+/* ---------- Auth bar ---------- */
+
+.authbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 24px 0;
+}
+
+.btn-ghost {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--text-primary);
+}
+
+.btn-ghost:hover {
+  background: var(--bg-raised);
+  color: var(--accent-cyan);
+}
+
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.user-chip img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+
+.user-chip a {
+  color: var(--text-muted);
+  text-decoration: none;
+  border-bottom: 1px dotted var(--line);
+}
+
+.user-chip a:hover { color: var(--accent-amber); }
+
+/* ---------- My Project panel ---------- */
+
+.signin-prompt {
+  text-align: center;
+  padding: 48px 20px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--text-muted);
+}
+
+.locked-card {
+  border: 1px solid var(--accent-amber);
+  background: var(--bg-panel);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.locked-card h3 {
+  margin: 0 0 6px;
+  color: var(--accent-amber);
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.locked-card p { margin: 4px 0; line-height: 1.6; }
+
+.dataset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.dataset-card {
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  border-radius: 10px;
+  padding: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.dataset-card:hover { border-color: var(--accent-cyan); }
+
+.dataset-card.selected {
+  border-color: var(--accent-cyan);
+  background: var(--bg-raised);
+}
+
+.dataset-card.taken {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dataset-card h4 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.dataset-card p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.dataset-card .domain-tag {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  color: var(--accent-cyan);
+  text-transform: uppercase;
+}
+
+.claim-form {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.claim-form input {
+  flex: 1;
+  min-width: 220px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+.claim-form input:focus {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 1px;
+}
+
+.claim-form button {
+  font-family: var(--font-display);
+  border: none;
+  border-radius: 8px;
+  padding: 10px 18px;
+  background: var(--accent-cyan);
+  color: var(--bg-base);
+  cursor: pointer;
+}
+
+.claim-form button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.form-message {
+  width: 100%;
+  font-size: 0.85rem;
+  color: var(--accent-amber);
+}
+
 /* ---------- Hero ---------- */
 
 .hero {
@@ -108,6 +271,7 @@ a { color: var(--accent-cyan); }
 
 .tabnav {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
   padding: 0 24px;
@@ -366,6 +530,242 @@ main {
 }
 
 .checkpoint b { color: var(--accent-amber); }
+
+/* ---------- Sub-page nav links (Problem Statements / Study Guides) ---------- */
+
+.navlink {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  padding: 16px 20px;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.navlink:hover {
+  color: var(--accent-amber);
+  border-bottom-color: var(--accent-amber);
+}
+
+.navlink.disabled {
+  color: var(--text-muted);
+  opacity: 0.4;
+  pointer-events: none;
+  cursor: default;
+}
+
+/* ---------- Simple sub-page header (for pages outside the main SPA tabs) ---------- */
+
+.subpage-header {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 40px 24px 0;
+}
+
+.breadcrumb {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.breadcrumb:hover { color: var(--accent-cyan); }
+
+.subpage-header h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 4vw, 2.1rem);
+  margin: 14px 0 8px;
+}
+
+.subpage-header .sub { font-size: 1rem; max-width: 640px; }
+
+/* ---------- Problem statement cards ---------- */
+
+.problem-grid {
+  max-width: 920px;
+  margin: 32px auto 100px;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.problem-card {
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  border-radius: 12px;
+  padding: 20px;
+  position: relative;
+}
+
+.problem-card.reference {
+  border-color: var(--accent-cyan);
+  background: var(--bg-raised);
+}
+
+.reference-badge {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  color: var(--bg-base);
+  background: var(--accent-cyan);
+  border-radius: 999px;
+  padding: 3px 10px;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.problem-card .domain-tag {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  color: var(--accent-amber);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.problem-card h3 {
+  margin: 6px 0 8px;
+  font-size: 1.05rem;
+}
+
+.problem-card p {
+  margin: 0 0 12px;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.problem-card .source-line {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin: 0;
+}
+
+.problem-card .source-line b { color: var(--text-primary); }
+
+/* ---------- Study guide article ---------- */
+
+.guide {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 24px 120px;
+  line-height: 1.7;
+}
+
+.guide h2 {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  color: var(--accent-cyan);
+  margin: 44px 0 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.guide h2:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+
+.guide h3 {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  margin: 24px 0 10px;
+}
+
+.guide p { margin: 0 0 14px; color: var(--text-primary); }
+
+.guide ul, .guide ol {
+  margin: 0 0 14px;
+  padding-left: 22px;
+  color: var(--text-primary);
+}
+
+.guide li { margin-bottom: 6px; }
+
+.guide code {
+  font-family: var(--font-display);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 0.85em;
+}
+
+.guide pre {
+  background: #0a0f1a;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+  overflow-x: auto;
+  margin: 0 0 18px;
+}
+
+.guide pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-cyan);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.callout {
+  border-left: 3px solid var(--accent-amber);
+  background: var(--bg-raised);
+  border-radius: 0 8px 8px 0;
+  padding: 12px 16px;
+  margin: 0 0 18px;
+  font-size: 0.92rem;
+}
+
+.callout b { color: var(--accent-amber); }
+
+.reference-note {
+  border-left: 3px solid var(--accent-cyan);
+  background: var(--bg-raised);
+  border-radius: 0 8px 8px 0;
+  padding: 12px 16px;
+  margin: 0 0 18px;
+  font-size: 0.92rem;
+}
+
+.reference-note b { color: var(--accent-cyan); }
+
+.checkpoint-box {
+  border: 1px solid var(--accent-amber);
+  border-radius: 12px;
+  padding: 20px;
+  margin: 24px 0;
+}
+
+.checkpoint-box h3 {
+  color: var(--accent-amber);
+  margin-top: 0;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  letter-spacing: 0.03em;
+}
+
+.guide-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+}
+
+.guide-nav a { text-decoration: none; }
+
+.guide-nav .disabled {
+  color: var(--text-muted);
+  opacity: 0.5;
+  pointer-events: none;
+}
 
 /* ---------- Footer ---------- */
 

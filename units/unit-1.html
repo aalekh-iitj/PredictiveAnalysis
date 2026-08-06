@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Unit 1 — Introduction &amp; Environment Setup — PredictiveAnalysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+
+<div class="subpage-header">
+  <a href="../index.html" class="breadcrumb">&larr; PredictiveAnalysis</a>
+  <h1>Unit 1 &middot; Introduction &amp; Environment Setup</h1>
+  <p class="sub">8 hours &middot; Course Outcome CO1 &middot; Tools: Python, VS Code, venv/conda, Git, GitHub</p>
+</div>
+
+<article class="guide">
+
+  <h2>What this unit is really about</h2>
+  <p>
+    Before you write a single line of model code, real ML projects start with something far less
+    glamorous: a clean, reproducible environment. This matters more than it sounds — a project
+    where "it works on my machine" is the best anyone can say about it isn't actually finished. By
+    the end of this unit, you'll have a project any teammate (or your instructor, or a future
+    employer looking at your GitHub) could clone and run without guessing a single thing.
+  </p>
+
+  <div class="reference-note">
+    <b>Our reference example:</b> throughout this guide, and every unit after it, we'll build
+    <b>Customer Churn Prediction</b> — predicting which telecom customers are about to cancel
+    their subscription, using the Telco Customer Churn dataset. If you registered a different
+    problem statement, follow the exact same steps — just swap in your own dataset and column
+    names where relevant.
+  </div>
+
+  <h2>Why this order? (first principles)</h2>
+  <p>
+    Every professional ML project — no matter the company or the problem — follows roughly the
+    same shape: <code>environment &rarr; data &rarr; experimentation &rarr; pipeline &rarr; model
+    &rarr; deployment</code>. Environment comes first for a simple reason: everything after it
+    depends on it. A library version mismatch discovered in Unit 5 costs you hours; the same
+    mismatch caught now costs you nothing. Setting this up carefully is the cheapest insurance
+    you'll buy all semester.
+  </p>
+
+  <h2>Step 1 — Install Python and check your version</h2>
+  <p>
+    You need Python 3.10 or later. Check what you have:
+  </p>
+  <pre><code>python --version</code></pre>
+  <p>
+    If it's missing or too old, install the latest stable version from
+    <code>python.org</code> before continuing.
+  </p>
+
+  <h2>Step 2 — Create an isolated virtual environment</h2>
+  <p>
+    A virtual environment keeps this project's libraries separate from every other Python project
+    on your machine — so upgrading a library for one project can never silently break another.
+  </p>
+  <h3>Using venv (built into Python)</h3>
+  <pre><code>python -m venv venv
+
+# Activate it:
+# macOS / Linux
+source venv/bin/activate
+
+# Windows (Command Prompt)
+venv\Scripts\activate.bat</code></pre>
+  <p>
+    Your terminal prompt should now show <code>(venv)</code> at the start of the line — that's
+    your confirmation it's active.
+  </p>
+
+  <div class="callout">
+    <b>Common mistake:</b> installing libraries <i>before</i> activating the environment. If you
+    don't see <code>(venv)</code> in your prompt, anything you <code>pip install</code> lands in
+    your system Python instead — and won't be captured in your project's requirements.
+  </div>
+
+  <h2>Step 3 — Install the libraries you'll need</h2>
+  <p>
+    Create a file named <code>requirements.txt</code> in your project root:
+  </p>
+  <pre><code>pandas
+numpy
+scikit-learn
+matplotlib
+seaborn
+jupyter
+flask</code></pre>
+  <p>Then install everything in one go:</p>
+  <pre><code>pip install -r requirements.txt</code></pre>
+  <p>
+    Why a <code>requirements.txt</code> file at all, instead of just installing things as you go?
+    Because it's the difference between "here's my code" and "here's my code AND everything
+    needed to actually run it" — the second one is what a real handoff looks like.
+  </p>
+
+  <h2>Step 4 — Structure your project like a real ML repo</h2>
+  <p>
+    For our Customer Churn project, create this folder structure:
+  </p>
+  <pre><code>customer-churn-prediction/
+├── data/
+│   └── raw/
+│       └── telco_churn.csv
+├── notebooks/
+│   └── 01_eda.ipynb
+├── src/
+│   ├── __init__.py
+│   ├── logger.py
+│   ├── exception.py
+│   ├── components/
+│   │   ├── data_ingestion.py
+│   │   ├── data_transformation.py
+│   │   └── model_trainer.py
+│   └── pipeline/
+│       ├── train_pipeline.py
+│       └── predict_pipeline.py
+├── artifacts/
+├── requirements.txt
+├── README.md
+└── .gitignore</code></pre>
+  <p>
+    You'll notice <code>logger.py</code>, <code>exception.py</code>, and the pipeline files are
+    already sketched in as empty placeholders — you won't write their contents until Unit 2, but
+    scaffolding the structure now means you're never restructuring mid-project later.
+  </p>
+
+  <h3>What goes in .gitignore</h3>
+  <p>Add this now, before your first commit, so you never accidentally commit clutter:</p>
+  <pre><code>venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+artifacts/*.pkl
+.env</code></pre>
+
+  <h2>Step 5 — Initialize Git and push to GitHub</h2>
+  <ol>
+    <li>Create a new, empty repository on GitHub (don't initialize it with a README — you already have one coming).</li>
+    <li>Back in your terminal, inside your project folder:</li>
+  </ol>
+  <pre><code>git init
+git add .
+git commit -m "Initial commit: project structure"
+git branch -M main
+git remote add origin https://github.com/&lt;your-username&gt;/customer-churn-prediction.git
+git push -u origin main</code></pre>
+
+  <h2>Step 6 — Write a README that actually explains something</h2>
+  <p>
+    This is your project's front door — for your instructor grading it, and later for anyone
+    (including a recruiter) who opens your GitHub. At minimum, include:
+  </p>
+  <ul>
+    <li>One sentence on what the project predicts and why it matters</li>
+    <li>The dataset you're using and where it's from</li>
+    <li>How to set up the environment and run the project</li>
+    <li>The current status (you'll update this as you complete each unit)</li>
+  </ul>
+
+  <div class="checkpoint-box">
+    <h3>Checkpoint 1 — due by the end of this unit</h3>
+    <p>Your GitHub repository should show:</p>
+    <ul>
+      <li>The full folder structure above (even with empty placeholder files)</li>
+      <li><code>requirements.txt</code> with your libraries listed</li>
+      <li>A written README following the outline above</li>
+      <li>At least 2–3 commits showing real progress, not one giant dump</li>
+    </ul>
+  </div>
+
+  <h2>What you should be able to explain by now</h2>
+  <ul>
+    <li>Why a virtual environment prevents "works on my machine" problems</li>
+    <li>What <code>requirements.txt</code> is for, and why it's committed to Git but <code>venv/</code> is not</li>
+    <li>Why the folder structure separates raw data, notebooks, and source code</li>
+  </ul>
+
+  <div class="guide-nav">
+    <a href="../index.html">&larr; Back to course home</a>
+    <a href="unit-2.html">Unit 2: Logging, Exceptions &amp; Git &rarr;</a>
+    <!--<span class="disabled">Unit 2: Logging, Exceptions &amp; Git &rarr; (coming next)</span>-->
+  </div>
+
+</article>
+
+</body>
+</html>
