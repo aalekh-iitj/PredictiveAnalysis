@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Unit 5 — Model Training &amp; Hyperparameter Tuning — PredictiveAnalysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+
+<div class="subpage-header">
+  <a href="../index.html" class="breadcrumb">&larr; PredictiveAnalysis</a>
+  <h1>Unit 5 &middot; Model Training &amp; Hyperparameter Tuning Using Pipeline</h1>
+  <p class="sub">10 hours &middot; Course Outcome CO5 &middot; Tools: Scikit-Learn, GridSearchCV, Pickle/Joblib</p>
+</div>
+
+<article class="guide">
+
+  <h2>What this unit is really about</h2>
+  <p>
+    You have clean, transformed data sitting in <code>artifacts/</code> from Unit 4. Now you
+    train real models on it — not one model you committed to early, but a shortlist you compare
+    honestly, tune the most promising one, and keep only the winner. The discipline here isn't
+    "make a model" — it's "prove which model deserves to be your model."
+  </p>
+
+  <div class="reference-note">
+    <b>Continuing our reference example:</b> we're training and tuning models for <b>Customer
+    Churn Prediction</b>, directly on the <code>X_train</code>/<code>X_test</code> arrays that
+    Unit 4's <code>DataTransformation</code> component produced.
+  </div>
+
+  <h2>Why compare models instead of picking one upfront (first principles)</h2>
+  <p>
+    Different algorithms make different assumptions about your data — Logistic Regression assumes
+    something close to a linear relationship, tree-based models don't. You don't know in advance
+    which assumption fits your churn data best, so guessing and committing early is just that: a
+    guess. Training a shortlist and letting evaluation decide removes the guesswork — and gives
+    you a real answer to "why this model?" when someone (an interviewer, an instructor) asks.
+  </p>
+
+  <h2>Step 1 — Reuse what Unit 4 already built</h2>
+  <p>You already have working ingestion and transformation — call them, don't rebuild them:</p>
+  <pre><code>from src.components.data_ingestion import DataIngestion
+from src.components.data_transformation import DataTransformation
+
+train_path, test_path = DataIngestion().initiate_data_ingestion()
+X_train, y_train, X_test, y_test = DataTransformation().initiate_data_transformation(
+    train_path, test_path
+)</code></pre>
+
+  <h2>Step 2 — Shortlist candidate models</h2>
+  <p>
+    Three models spanning different approaches — a solid, standard shortlist for a tabular
+    classification problem like this:
+  </p>
+  <ul>
+    <li><b>Logistic Regression</b> — simple, fast, interpretable baseline; a strong sanity check</li>
+    <li><b>Random Forest</b> — an ensemble of decision trees, handles non-linear patterns well, resistant to overfitting</li>
+    <li><b>XGBoost</b> — gradient-boosted trees, usually the strongest performer on tabular data like this</li>
+  </ul>
+
+  <h2>Step 3 — Evaluate all three honestly</h2>
+  <p>
+    Recall from Unit 3: churn is imbalanced, so we score on <b>AUC</b>, not raw accuracy. And we
+    use cross-validation, not a single train/test split, so one lucky (or unlucky) split doesn't
+    decide the winner:
+  </p>
+  <pre><code>from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from xgboost import XGBClassifier
+from sklearn.model_selection import cross_val_score
+from src.logger import logging
+
+candidates = {
+    "LogisticRegression": LogisticRegression(max_iter=1000),
+    "RandomForest": RandomForestClassifier(random_state=42),
+    "XGBoost": XGBClassifier(eval_metric="logloss", random_state=42),
+}
+
+scores = {}
+for name, model in candidates.items():
+    cv_scores = cross_val_score(model, X_train, y_train, cv=5, scoring="roc_auc")
+    scores[name] = cv_scores.mean()
+    logging.info(f"{name}: mean CV AUC = {cv_scores.mean():.4f}")
+    print(f"{name}: {cv_scores.mean():.4f}")</code></pre>
+
+  <div class="callout">
+    <b>Why 5-fold cross-validation instead of one split:</b> a single train/test split gives you
+    one number that could easily be lucky or unlucky. Averaging across 5 different splits gives
+    you a far more honest estimate of how the model actually performs.
+  </div>
+
+  <h2>Step 4 — Tune the strongest candidate</h2>
+  <p>
+    Whichever model scored highest, tune its hyperparameters with <code>GridSearchCV</code> — this
+    searches combinations of settings and keeps the best-performing one, still using
+    cross-validation so the result stays honest:
+  </p>
+  <pre><code>from sklearn.model_selection import GridSearchCV
+
+param_grids = {
+    "LogisticRegression": {"C": [0.01, 0.1, 1, 10]},
+    "RandomForest": {"n_estimators": [100, 200], "max_depth": [5, 10, None]},
+    "XGBoost": {"max_depth": [3, 5, 7], "learning_rate": [0.01, 0.1, 0.3]},
+}
+
+best_name = max(scores, key=scores.get)
+
+search = GridSearchCV(
+    candidates[best_name],
+    param_grids[best_name],
+    cv=5,
+    scoring="roc_auc",
+    n_jobs=-1,
+)
+search.fit(X_train, y_train)
+
+print("Best params:", search.best_params_)
+print("Best CV AUC:", search.best_score_)
+
+best_model = search.best_estimator_</code></pre>
+
+  <h2>Step 5 — Confirm on the held-out test set</h2>
+  <p>
+    Cross-validation happened entirely on training data — this is the first and only time your
+    test set gets touched, and it should be:
+  </p>
+  <pre><code>from sklearn.metrics import roc_auc_score, classification_report
+
+test_auc = roc_auc_score(y_test, best_model.predict_proba(X_test)[:, 1])
+print("Final test AUC:", test_auc)
+print(classification_report(y_test, best_model.predict(X_test)))</code></pre>
+  <div class="callout">
+    <b>If your test AUC is much lower than your CV AUC,</b> that's a real signal — likely
+    overfitting during tuning. Don't ignore a gap like that; it's more informative than the number
+    itself.
+  </div>
+
+  <h2>Step 6 — Save the winner</h2>
+  <pre><code>import os
+import pickle
+
+os.makedirs("artifacts", exist_ok=True)
+with open("artifacts/model.pkl", "wb") as f:
+    pickle.dump(best_model, f)</code></pre>
+
+  <h2>Document your comparison</h2>
+  <p>
+    Your checkpoint isn't just the saved file — it's being able to defend your choice. Record
+    something like this in your README or notebook:
+  </p>
+  <pre><code>Model              CV AUC (before tuning)   Test AUC (after tuning)
+LogisticRegression       0.81                        —
+RandomForest              0.84                        —
+XGBoost                   0.86                      0.85  ← selected</code></pre>
+
+  <div class="checkpoint-box">
+    <h3>Checkpoint 5 — due by the end of this unit</h3>
+    <ul>
+      <li><code>artifacts/model.pkl</code> — your best, tuned model, saved</li>
+      <li>A documented comparison of all three candidates, with CV scores</li>
+      <li>Final test AUC recorded, with a note on whether it's close to your CV score</li>
+      <li>A one-line justification: why this model, not the other two</li>
+    </ul>
+  </div>
+
+  <h2>What you should be able to explain by now</h2>
+  <ul>
+    <li>Why accuracy alone would have been a misleading metric for this problem</li>
+    <li>Why hyperparameter tuning happens only on your strongest candidate, not all three</li>
+    <li>What it means if your test score is noticeably worse than your cross-validation score</li>
+  </ul>
+
+  <div class="guide-nav">
+    <a href="unit-4.html">&larr; Unit 4: Data Ingestion &amp; Transformation Pipeline</a>
+    <a href="unit-6.html">Unit 6: Prediction Pipeline &amp; Deployment &rarr;</a>
+  </div>
+
+</article>
+
+</body>
+</html>

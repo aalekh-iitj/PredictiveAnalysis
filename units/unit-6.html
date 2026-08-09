@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Unit 6 — Prediction Pipeline &amp; Deployment — PredictiveAnalysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+
+<div class="subpage-header">
+  <a href="../index.html" class="breadcrumb">&larr; PredictiveAnalysis</a>
+  <h1>Unit 6 &middot; Building Prediction Pipeline &amp; Model Deployment</h1>
+  <p class="sub">8 hours &middot; Course Outcome CO6 &middot; Tools: Flask, HTML/CSS, Pickle/Joblib</p>
+</div>
+
+<article class="guide">
+
+  <h2>What this unit is really about</h2>
+  <p>
+    You have a trained, tuned model sitting in <code>artifacts/model.pkl</code>. On its own,
+    that file is useless to anyone but you, in your own Python session. This final unit turns it
+    into something a complete stranger — with no Python installed, no idea what a
+    <code>.pkl</code> file is — can actually use. By the end, you'll have a live link you can put
+    on a resume, not just a notebook result.
+  </p>
+
+  <div class="reference-note">
+    <b>Continuing our reference example:</b> we're wrapping <b>Customer Churn Prediction</b> in a
+    small web app — a form takes a customer's details, and returns whether they're likely to
+    churn.
+  </div>
+
+  <h2>Why a pickle file isn't "done" (first principles)</h2>
+  <p>
+    A model's whole purpose is to be used on new data it's never seen — a customer who just
+    signed up, not one from your training set. That means something needs to: collect the new
+    customer's details, transform them exactly the way your training data was transformed, feed
+    them to the model, and hand back an answer in a form a human can read. That "something" is
+    the prediction pipeline — the last, and arguably most product-facing, piece of this whole
+    course.
+  </p>
+
+  <h2>Step 1 — Build a CustomData class</h2>
+  <p>
+    This class exists for one reason: turn raw form inputs into a single-row DataFrame with
+    exactly the column names your preprocessor expects. Create
+    <code>src/pipeline/predict_pipeline.py</code>:
+  </p>
+  <pre><code>import sys
+import pickle
+import pandas as pd
+from src.exception import CustomException
+
+class CustomData:
+    def __init__(self, gender, SeniorCitizen, Partner, Dependents, tenure,
+                 Contract, MonthlyCharges, TotalCharges, **other_fields):
+        self.gender = gender
+        self.SeniorCitizen = SeniorCitizen
+        self.Partner = Partner
+        self.Dependents = Dependents
+        self.tenure = tenure
+        self.Contract = Contract
+        self.MonthlyCharges = MonthlyCharges
+        self.TotalCharges = TotalCharges
+        self.other_fields = other_fields  # PhoneService, InternetService, etc.
+
+    def to_dataframe(self):
+        try:
+            data = {
+                "gender": [self.gender],
+                "SeniorCitizen": [self.SeniorCitizen],
+                "Partner": [self.Partner],
+                "Dependents": [self.Dependents],
+                "tenure": [self.tenure],
+                "Contract": [self.Contract],
+                "MonthlyCharges": [self.MonthlyCharges],
+                "TotalCharges": [self.TotalCharges],
+                **{k: [v] for k, v in self.other_fields.items()},
+            }
+            return pd.DataFrame(data)
+        except Exception as e:
+            raise CustomException(e, sys)</code></pre>
+  <div class="callout">
+    <b>Why this is worth its own class</b> instead of just building a dict inline in the Flask
+    route: it keeps "what shape does my model expect its input in" in exactly one place — the same
+    reasoning as Unit 4's pipeline object, applied one step further down the chain.
+  </div>
+
+  <h2>Step 2 — Build the prediction pipeline</h2>
+  <p>Add this to the same file — it loads both saved artifacts and produces an answer:</p>
+  <pre><code>class PredictPipeline:
+    def __init__(self):
+        self.model_path = "artifacts/model.pkl"
+        self.preprocessor_path = "artifacts/preprocessor.pkl"
+
+    def predict(self, input_df):
+        try:
+            with open(self.preprocessor_path, "rb") as f:
+                preprocessor = pickle.load(f)
+            with open(self.model_path, "rb") as f:
+                model = pickle.load(f)
+
+            transformed = preprocessor.transform(input_df)
+            prediction = model.predict(transformed)[0]
+            probability = model.predict_proba(transformed)[0][1]
+
+            return prediction, probability
+        except Exception as e:
+            raise CustomException(e, sys)</code></pre>
+  <p>
+    Notice this calls <code>preprocessor.transform()</code>, not <code>fit_transform()</code> —
+    exactly the distinction Unit 4 warned about. This is a brand-new customer; the preprocessor
+    must apply the rules it already learned, never learn new ones from live prediction data.
+  </p>
+
+  <h2>Step 3 — Build a minimal Flask app</h2>
+  <p>Create <code>app.py</code> in your project root:</p>
+  <pre><code>from flask import Flask, request, render_template
+from src.pipeline.predict_pipeline import CustomData, PredictPipeline
+
+app = Flask(__name__)
+
+@app.route("/")
+def home():
+    return render_template("index.html")
+
+@app.route("/predict", methods=["POST"])
+def predict():
+    form = request.form
+    data = CustomData(
+        gender=form.get("gender"),
+        SeniorCitizen=int(form.get("SeniorCitizen")),
+        Partner=form.get("Partner"),
+        Dependents=form.get("Dependents"),
+        tenure=int(form.get("tenure")),
+        Contract=form.get("Contract"),
+        MonthlyCharges=float(form.get("MonthlyCharges")),
+        TotalCharges=float(form.get("TotalCharges")),
+        # add every remaining field the same way — PhoneService, InternetService,
+        # OnlineSecurity, TechSupport, PaymentMethod, etc.
+    )
+
+    input_df = data.to_dataframe()
+    prediction, probability = PredictPipeline().predict(input_df)
+
+    result = "Likely to churn" if prediction == 1 else "Likely to stay"
+    return render_template(
+        "index.html", result=result, probability=round(probability * 100, 1)
+    )
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000, debug=True)</code></pre>
+
+  <h2>Step 4 — Build the form</h2>
+  <p>Create <code>templates/index.html</code>:</p>
+  <pre><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;&lt;title&gt;Customer Churn Predictor&lt;/title&gt;&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;Will this customer churn?&lt;/h1&gt;
+  &lt;form action="/predict" method="post"&gt;
+    &lt;label&gt;Gender&lt;/label&gt;
+    &lt;select name="gender"&gt;
+      &lt;option value="Male"&gt;Male&lt;/option&gt;
+      &lt;option value="Female"&gt;Female&lt;/option&gt;
+    &lt;/select&gt;
+
+    &lt;label&gt;Senior Citizen (0 = No, 1 = Yes)&lt;/label&gt;
+    &lt;input type="number" name="SeniorCitizen" min="0" max="1" required&gt;
+
+    &lt;label&gt;Tenure (months)&lt;/label&gt;
+    &lt;input type="number" name="tenure" required&gt;
+
+    &lt;label&gt;Contract&lt;/label&gt;
+    &lt;select name="Contract"&gt;
+      &lt;option&gt;Month-to-month&lt;/option&gt;
+      &lt;option&gt;One year&lt;/option&gt;
+      &lt;option&gt;Two year&lt;/option&gt;
+    &lt;/select&gt;
+
+    &lt;label&gt;Monthly Charges&lt;/label&gt;
+    &lt;input type="number" step="0.01" name="MonthlyCharges" required&gt;
+
+    &lt;label&gt;Total Charges&lt;/label&gt;
+    &lt;input type="number" step="0.01" name="TotalCharges" required&gt;
+
+    &lt;!-- add the rest of your model's fields the same way: one
+         &lt;select&gt; or &lt;input&gt; per column CustomData expects --&gt;
+
+    &lt;button type="submit"&gt;Predict&lt;/button&gt;
+  &lt;/form&gt;
+
+  {% if result %}
+    &lt;h2&gt;{{ result }} ({{ probability }}% probability)&lt;/h2&gt;
+  {% endif %}
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+  <h2>Step 5 — Test it locally before deploying anything</h2>
+  <pre><code>python app.py</code></pre>
+  <p>
+    Visit <code>http://localhost:5000</code>, fill in the form, and confirm you get a sensible
+    prediction back before touching deployment at all — debugging is far easier locally than on a
+    live server.
+  </p>
+
+  <h2>Step 6 — Deploy it live on Render</h2>
+  <p>Add two lines to <code>requirements.txt</code> if they're not already there:</p>
+  <pre><code>flask
+gunicorn</code></pre>
+  <p>Push everything to GitHub, then on Render:</p>
+  <ol>
+    <li><b>New</b> &rarr; <b>Web Service</b>, connect your repo</li>
+    <li><b>Build Command:</b> <code>pip install -r requirements.txt</code></li>
+    <li><b>Start Command:</b> <code>gunicorn app:app</code></li>
+    <li>Click <b>Create Web Service</b></li>
+  </ol>
+  <div class="callout">
+    <b>Why <code>gunicorn</code> instead of just running <code>app.py</code> in production:</b>
+    Flask's built-in server (<code>app.run()</code>) is meant for local development only — it's
+    not built to handle real traffic reliably. <code>gunicorn</code> is a production-grade WSGI
+    server; this one-line swap is exactly the kind of detail that separates a working demo from a
+    dependable deployment.
+  </div>
+
+  <div class="checkpoint-box">
+    <h3>Checkpoint 6 &mdash; Demo Day</h3>
+    <ul>
+      <li>A live, deployed link — anyone with the URL can get a prediction, no setup required</li>
+      <li>The form correctly rejects missing/invalid input rather than crashing</li>
+      <li>Your GitHub README updated with the live link and a one-paragraph project summary</li>
+      <li>A short walkthrough ready: your dataset, your baseline, your final model, and why you kept it</li>
+    </ul>
+  </div>
+
+  <h2>What you should be able to explain by now</h2>
+  <ul>
+    <li>Why the prediction pipeline calls <code>transform()</code>, never <code>fit_transform()</code></li>
+    <li>What <code>CustomData</code> is actually protecting you from</li>
+    <li>Why a production server (<code>gunicorn</code>) differs from Flask's development server</li>
+  </ul>
+
+  <h2>You've completed the full pipeline</h2>
+  <p>
+    Environment &rarr; logging &amp; Git &rarr; EDA &amp; baseline &rarr; data pipeline &rarr;
+    model training &amp; tuning &rarr; deployment. Six units, one continuous project, and a live
+    link at the end of it — the same shape as almost every real ML project you'll encounter after
+    this course, just compressed into a semester.
+  </p>
+
+  <div class="guide-nav">
+    <a href="unit-5.html">&larr; Unit 5: Model Training &amp; Hyperparameter Tuning</a>
+    <a href="../index.html">Back to course home &rarr;</a>
+  </div>
+
+</article>
+
+</body>
+</html>
